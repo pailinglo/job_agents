@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "job-agents"
+version = "0.1.0"
+description = "Multi-agent job hunting system powered by CrewAI and Dice.com"
+requires-python = ">=3.10"
+dependencies = [
+    "crewai>=0.175.0",
+    "crewai-tools[mcp]>=0.33.0",
+    "mcp>=1.0.0",
+    "python-docx>=1.1.0",
+    "pydantic>=2.0.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.scripts]
+job-agents = "job_agents.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

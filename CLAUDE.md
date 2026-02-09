@@ -1,0 +1,85 @@
+# Job Agents — Multi-Agent Job Hunting System
+
+## Overview
+CrewAI-powered multi-agent pipeline that searches Dice.com for jobs, analyzes skill gaps, tailors resumes, writes cover letters, and prepares interview guides. Supports **step-by-step execution** so you can review and edit intermediate results between steps.
+
+## Architecture
+- **Framework:** CrewAI with per-step crew classes
+- **LLM:** Anthropic Claude (`claude-sonnet-4-5`) via `ANTHROPIC_API_KEY`
+- **MCP:** Dice.com job search at `https://mcp.dice.com/mcp` (HTTP streamable transport)
+- **Pipeline:** 5 sequential agents, each runnable independently
+
+## Agents (Sequential)
+1. **Job Searcher** (`SearchCrew`) — queries Dice MCP `search_jobs` tool → saves `output/jobs.json`
+2. **Skills Analyzer** (`AnalyzeCrew`) — compares resume skills to job requirements → saves `output/analysis.json`
+3. **Resume Tailor** (`TailorCrew`) — creates targeted resumes per job → saves `output/tailored_resumes/resumes.md`
+4. **Cover Letter Writer** (`CoverLetterCrew`) — writes personalized cover letters → saves `output/cover_letters/cover_letters.md`
+5. **Interview Coach** (`InterviewCrew`) — builds interview prep guides → saves `output/interview_prep/interview_guides.md`
+
+## Key Files
+- `src/job_agents/crew.py` — 5 crew classes (SearchCrew, AnalyzeCrew, TailorCrew, CoverLetterCrew, InterviewCrew)
+- `src/job_agents/main.py` — CLI entry point (argparse) with `--step` flag
+- `src/job_agents/models.py` — Pydantic structured output models
+- `src/job_agents/resume_parser.py` — .docx text extraction
+- `src/job_agents/tools/resume_reader.py` — CrewAI `BaseTool`
+- `src/job_agents/config/agents.yaml` — agent definitions
+- `src/job_agents/config/tasks.yaml` — task definitions
+
+## CLI Usage
+
+### Step-by-Step (Recommended)
+Run one step at a time, review/edit intermediate files between steps:
+
+```bash
+# Step 1: Search for jobs → output/jobs.json
+python -m job_agents.main input/resume.docx --step search --location "Remote"
+
+# >>> Review output/jobs.json and remove unwanted jobs <<<
+
+# Step 2: Analyze skills against the (pruned) jobs → output/analysis.json
+python -m job_agents.main input/resume.docx --step analyze
+
+# Step 3: Tailor resumes for top matches → output/tailored_resumes/resumes.md
+python -m job_agents.main input/resume.docx --step tailor --top-n 3
+
+# Step 4: Write cover letters → output/cover_letters/cover_letters.md
+python -m job_agents.main input/resume.docx --step cover-letter
+
+# Step 5: Interview prep → output/interview_prep/interview_guides.md
+python -m job_agents.main input/resume.docx --step interview
+```
+
+### Full Pipeline (All at Once)
+```bash
+python -m job_agents.main input/resume.docx --step all --location "Remote" --top-n 3
+```
+
+### Using a Custom Jobs File
+Supply a hand-edited or external jobs JSON to any step:
+```bash
+python -m job_agents.main input/resume.docx --step analyze --jobs-file my_jobs.json
+```
+
+### CLI Options
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--step` | `all` | `search`, `analyze`, `tailor`, `cover-letter`, `interview`, or `all` |
+| `--jobs-file` | — | Path to custom jobs JSON (overrides `output/jobs.json`) |
+| `--location` | `Remote` | Target job location |
+| `--workplace-type` | `Remote` | `Remote`, `On-Site`, or `Hybrid` |
+| `--max-jobs` | `20` | Max job listings to fetch in search step |
+| `--top-n` | `3` | Number of top matches for steps 3-5 |
+| `--name` | `Candidate` | Candidate name |
+
+## Intermediate Files (output/)
+- `output/jobs.json` — Job listings from step 1 (editable — prune before step 2)
+- `output/analysis.json` — Skills analysis from step 2
+- `output/tailored_resumes/resumes.md` — Tailored resumes from step 3
+- `output/cover_letters/cover_letters.md` — Cover letters from step 4
+- `output/interview_prep/interview_guides.md` — Interview guides from step 5
+
+## Dev Commands
+```bash
+pip install -e .                    # Install in dev mode
+python -m job_agents.main --help    # Show CLI options
+```

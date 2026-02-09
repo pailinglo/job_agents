@@ -1,0 +1,138 @@
+search_jobs_task:
+  description: >
+    Search Dice.com for relevant job openings matching the candidate's profile.
+
+    Candidate name: {name}
+    Target location: {location}
+    Workplace type: {workplace_type}
+    Maximum listings to return: {max_jobs}
+
+    Search for these role types:
+    1. Software Engineer
+    2. Data Engineer
+    3. ML Engineer / Machine Learning Engineer
+    4. AI Engineer
+
+    For each search, use the search_jobs tool with appropriate keywords
+    and location filters. Filter for {workplace_type} positions when possible.
+
+    Compile all results into a structured list of job listings.
+  expected_output: >
+    A comprehensive list of job listings, each containing:
+    - Job title
+    - Company name
+    - Location
+    - Employment type (full-time, contract, etc.)
+    - Salary range (if available)
+    - Job summary/description
+    - URL to the full posting
+
+    Return up to {max_jobs} total listings across all role categories.
+  agent: job_searcher
+
+analyze_skills_task:
+  description: >
+    Analyze the candidate's resume against the job listings found in the
+    previous step. Use the "Read Resume" tool to access the candidate's
+    full resume text.
+
+    For each job listing:
+    1. Extract required and preferred skills from the job description
+    2. Compare against the candidate's skills and experience
+    3. Calculate a match score (0-100%)
+    4. Identify matching skills and missing skills
+    5. Provide specific recommendations to improve candidacy
+
+    Then rank all jobs by match score and select the top {top_n} best fits.
+
+    Candidate name: {name}
+  expected_output: >
+    A detailed skills analysis containing:
+
+    1. A ranked list of the top {top_n} best-matching jobs with:
+       - Job title and company
+       - Match score (0-100%)
+       - Matching skills (list)
+       - Missing/gap skills (list)
+       - Specific recommendations to strengthen candidacy
+
+    2. An overall summary of the candidate's strongest skill areas
+       and the most common gaps across all analyzed positions.
+  agent: skills_analyzer
+
+tailor_resumes_task:
+  description: >
+    Create a tailored resume for each of the top {top_n} job matches
+    identified in the skills analysis. Use the "Read Resume" tool to
+    access the candidate's original resume text.
+
+    For each job match:
+    1. Review the job requirements and the skills analysis
+    2. Reorder and emphasize the most relevant experience
+    3. Adjust the professional summary to target the specific role
+    4. Highlight matching skills prominently
+    5. Use keywords from the job description for ATS optimization
+    6. Format as clean, professional Markdown
+
+    IMPORTANT: Never fabricate experience or skills. Only reorganize
+    and emphasize what's genuinely in the candidate's background.
+
+    Candidate name: {name}
+  expected_output: >
+    {top_n} tailored resumes in Markdown format, each clearly labeled
+    with the target job title and company. Each resume should include:
+    - A targeted professional summary
+    - Relevant skills section (prioritized for the role)
+    - Experience section (reordered by relevance)
+    - Education and certifications
+    - Separated by clear headers indicating which job each resume targets
+  agent: resume_tailor
+
+write_cover_letters_task:
+  description: >
+    Write a personalized cover letter for each of the top {top_n} job
+    matches. Use the "Read Resume" tool and the context from the skills
+    analysis and tailored resumes.
+
+    For each job match:
+    1. Open with a compelling hook that shows knowledge of the company
+    2. Connect 2-3 specific achievements from the resume to the role
+    3. Address any notable skill gaps with a growth mindset
+    4. Close with enthusiasm and a clear call to action
+    5. Keep each letter to approximately 300-400 words
+    6. Format as clean Markdown
+
+    Candidate name: {name}
+  expected_output: >
+    {top_n} cover letters in Markdown format, each clearly labeled with
+    the target job title and company. Each letter should be professional,
+    personalized, and ready to submit. Separated by clear headers.
+  agent: cover_letter_writer
+
+prepare_interviews_task:
+  description: >
+    Create a comprehensive interview preparation guide for each of the
+    top {top_n} job matches. Use the "Read Resume" tool and context from
+    all previous tasks.
+
+    For each job match:
+    1. List 5-7 likely technical interview questions specific to the role
+       and tech stack, with suggested answer frameworks
+    2. List 3-5 behavioral questions (STAR format) with talking points
+       drawn from the candidate's actual experience
+    3. Provide 3-5 smart questions the candidate should ask the interviewer
+    4. Include key talking points that highlight the candidate's strengths
+    5. Note areas where the candidate should prepare extra (skill gaps)
+    6. Format as clean Markdown
+
+    Candidate name: {name}
+  expected_output: >
+    {top_n} interview preparation guides in Markdown format, each clearly
+    labeled with the target job title and company. Each guide should include:
+    - Technical questions with answer frameworks
+    - Behavioral questions with STAR-format talking points
+    - Questions to ask the interviewer
+    - Key talking points
+    - Preparation focus areas
+    Separated by clear headers indicating which job each guide targets.
+  agent: interview_coach

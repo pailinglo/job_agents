@@ -9,15 +9,18 @@ from pathlib import Path
 
 import yaml
 from crewai import Agent, Crew, LLM, Process, Task
+from crewai.mcp import MCPServerHTTP
 
 from job_agents.tools.resume_reader import ResumeReaderTool
 
 DICE_MCP_URL = "https://mcp.dice.com/mcp"
+DICE_MCP = MCPServerHTTP(url=DICE_MCP_URL)
 
-LLM_MODEL = LLM(
-    model="anthropic/claude-sonnet-4-5-20250929",
-    max_tokens=8192,
-)
+# LLM for MCP tool calls (search step) — Anthropic handles Dice MCP's anyOf schemas
+# Using Haiku for lower cost and separate rate limit pool
+LLM_MCP = LLM(model="anthropic/claude-haiku-4-5-20251001", max_tokens=8192)
+# LLM for all other steps (analyze, tailor, cover-letter, interview)
+LLM_DEFAULT = LLM(model="deepseek/deepseek-chat", max_tokens=8192)
 
 CONFIG_DIR = Path(__file__).parent / "config"
 OUTPUT_DIR = Path("output")
@@ -56,6 +59,51 @@ def _load_json(filename: str):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _parse_jobs_from_raw(raw: str) -> list[dict]:
+    """Parse individual job entries from the LLM's markdown output."""
+    import re
+
+    jobs = []
+    # Split on ### followed by optional ** and a number
+    entries = re.split(r'###\s+\**\d+\.\s*', raw)
+    field_map = {
+        "company": ["Company"],
+        "location": ["Location"],
+        "employment_type": ["Employment Type"],
+        "salary": ["Salary Range", "Salary"],
+        "summary": ["Job Summary", "Summary"],
+        "url": ["Job URL", "URL", "Details URL"],
+        "posted_date": ["Posted Date", "Posted", "Date Posted"],
+    }
+    for entry in entries[1:]:
+        lines = entry.strip().split('\n')
+        # Title is the first line, strip trailing ** and whitespace
+        job = {"title": re.sub(r'\*+$', '', lines[0]).strip()}
+        for line in lines[1:]:
+            # Strip leading "- " or "* " list markers, then whitespace
+            cleaned = re.sub(r'^[-*]\s+', '', line.strip())
+            for field_key, labels in field_map.items():
+                for label in labels:
+                    pattern = f"**{label}:**"
+                    if pattern in cleaned:
+                        value = cleaned.split(":**", 1)[1].strip()
+                        # Remove trailing ** if present
+                        value = re.sub(r'\*+$', '', value).strip()
+                        job[field_key] = value
+                        break
+        if "company" in job:
+            jobs.append(job)
+    return jobs
+
+
+def _load_jobs_text(filename: str = "jobs.json") -> str:
+    """Load jobs data as text, handling both structured and raw formats."""
+    data = _load_json(filename)
+    if "jobs" in data and isinstance(data["jobs"], list):
+        return json.dumps(data["jobs"], indent=2)
+    return data["raw_output"]
+
+
 # ── Step 1: Search ──────────────────────────────────────────
 
 
@@ -75,7 +123,8 @@ class SearchCrew:
             goal=self.agent_config["goal"],
             backstory=self.agent_config["backstory"],
             verbose=True,
-            llm=LLM_MODEL,
+            llm=LLM_MCP,
+            mcps=[DICE_MCP],
         )
 
         task = Task(
@@ -89,21 +138,17 @@ class SearchCrew:
             tasks=[task],
             process=Process.sequential,
             verbose=True,
-            mcp_server_params=[
-                {
-                    "url": DICE_MCP_URL,
-                    "transport": "streamable-http",
-                }
-            ],
-            mcp_connect_timeout=60,
         )
 
         result = crew.kickoff()
         raw = result.raw
 
-        # Save raw output for next step
-        path = _save_json("jobs.json", {"raw_output": raw})
-        print(f"\nJob search results saved to {path}")
+        # Parse structured jobs from the markdown output
+        jobs = _parse_jobs_from_raw(raw)
+
+        # Save both structured jobs and raw output
+        path = _save_json("jobs.json", {"jobs": jobs, "raw_output": raw})
+        print(f"\nJob search results saved to {path} ({len(jobs)} jobs)")
         print("Review and edit this file before running the next step.")
         return raw
 
@@ -126,8 +171,7 @@ class AnalyzeCrew:
     def kickoff(self) -> str:
         # Load jobs from file if not passed in memory
         if self.jobs_data is None:
-            jobs = _load_json("jobs.json")
-            self.jobs_data = jobs["raw_output"]
+            self.jobs_data = _load_jobs_text()
 
         agent = Agent(
             role=self.agent_config["role"],
@@ -135,7 +179,7 @@ class AnalyzeCrew:
             backstory=self.agent_config["backstory"],
             verbose=True,
             tools=[self.resume_tool],
-            llm=LLM_MODEL,
+            llm=LLM_DEFAULT,
         )
 
         description = (
@@ -188,7 +232,7 @@ class TailorCrew:
 
     def kickoff(self) -> str:
         if self.jobs_data is None:
-            self.jobs_data = _load_json("jobs.json")["raw_output"]
+            self.jobs_data = _load_jobs_text()
         if self.analysis_data is None:
             self.analysis_data = _load_json("analysis.json")["raw_output"]
 
@@ -198,7 +242,7 @@ class TailorCrew:
             backstory=self.agent_config["backstory"],
             verbose=True,
             tools=[self.resume_tool],
-            llm=LLM_MODEL,
+            llm=LLM_DEFAULT,
         )
 
         description = (
@@ -256,7 +300,7 @@ class CoverLetterCrew:
 
     def kickoff(self) -> str:
         if self.jobs_data is None:
-            self.jobs_data = _load_json("jobs.json")["raw_output"]
+            self.jobs_data = _load_jobs_text()
         if self.analysis_data is None:
             self.analysis_data = _load_json("analysis.json")["raw_output"]
         if self.resumes_data is None:
@@ -274,7 +318,7 @@ class CoverLetterCrew:
             backstory=self.agent_config["backstory"],
             verbose=True,
             tools=[self.resume_tool],
-            llm=LLM_MODEL,
+            llm=LLM_DEFAULT,
         )
 
         description = (
@@ -335,7 +379,7 @@ class InterviewCrew:
 
     def kickoff(self) -> str:
         if self.jobs_data is None:
-            self.jobs_data = _load_json("jobs.json")["raw_output"]
+            self.jobs_data = _load_jobs_text()
         if self.analysis_data is None:
             self.analysis_data = _load_json("analysis.json")["raw_output"]
         if self.resumes_data is None:
@@ -361,7 +405,7 @@ class InterviewCrew:
             backstory=self.agent_config["backstory"],
             verbose=True,
             tools=[self.resume_tool],
-            llm=LLM_MODEL,
+            llm=LLM_DEFAULT,
         )
 
         description = (

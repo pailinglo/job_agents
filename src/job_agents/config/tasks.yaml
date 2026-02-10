@@ -1,33 +1,19 @@
 search_jobs_task:
   description: >
-    Search Dice.com for relevant job openings matching the candidate's profile.
+    Search Dice.com for jobs. Location: {location}, workplace: {workplace_type}, max: {max_jobs}.
+    If posted_days is set, pass it as posted_date to search_jobs: {posted_days}
 
-    Candidate name: {name}
-    Target location: {location}
-    Workplace type: {workplace_type}
-    Maximum listings to return: {max_jobs}
+    Role types to search:
+    1. .NET / C# Developer
+    2. Backend Engineer (C# or Python)
+    3. Full Stack (.NET / Azure)
+    4. AI / GenAI Application Engineer
 
-    Search for these role types:
-    1. Software Engineer
-    2. Data Engineer
-    3. ML Engineer / Machine Learning Engineer
-    4. AI Engineer
-
-    For each search, use the search_jobs tool with appropriate keywords
-    and location filters. Filter for {workplace_type} positions when possible.
-
-    Compile all results into a structured list of job listings.
+    SKIP: active security clearance required, AWS-primary roles.
+    PREFER: C#/.NET, Azure; commercial companies.
   expected_output: >
-    A comprehensive list of job listings, each containing:
-    - Job title
-    - Company name
-    - Location
-    - Employment type (full-time, contract, etc.)
-    - Salary range (if available)
-    - Job summary/description
-    - URL to the full posting
-
-    Return up to {max_jobs} total listings across all role categories.
+    Up to {max_jobs} job listings, each with:
+    title, company, location, employment type, salary, summary, posted date, URL.
   agent: job_searcher
 
 analyze_skills_task:

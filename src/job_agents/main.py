@@ -21,7 +21,7 @@ def main():
     parser.add_argument(
         "--step",
         default="all",
-        choices=["search", "analyze", "tailor", "cover-letter", "interview", "all"],
+        choices=["search", "search-jobspy", "analyze", "tailor", "cover-letter", "interview", "all"],
         help="Which pipeline step to run (default: all)",
     )
     parser.add_argument(
@@ -53,9 +53,21 @@ def main():
         help="Number of top matches for resumes/letters/prep (default: 3)",
     )
     parser.add_argument(
+        "--posted-days",
+        type=int,
+        default=None,
+        help="Only show jobs posted within this many days (any integer; Dice maps to nearest 1/3/7)",
+    )
+    parser.add_argument(
         "--name",
         default=None,
         help="Candidate name (auto-detected from resume if omitted)",
+    )
+    parser.add_argument(
+        "--search-terms",
+        nargs="*",
+        default=None,
+        help="Custom search keywords for search-jobspy step (e.g. '.NET Developer' 'AI Engineer')",
     )
 
     args = parser.parse_args()
@@ -77,12 +89,23 @@ def main():
     for subdir in ["tailored_resumes", "cover_letters", "interview_prep"]:
         (Path("output") / subdir).mkdir(parents=True, exist_ok=True)
 
+    # Map --posted-days to the Dice API posted_date enum (nearest valid value)
+    posted_days = ""
+    if args.posted_days is not None:
+        if args.posted_days <= 1:
+            posted_days = "ONE"
+        elif args.posted_days <= 3:
+            posted_days = "THREE"
+        else:
+            posted_days = "SEVEN"
+
     inputs = {
         "name": args.name or "Candidate",
         "location": args.location,
         "workplace_type": args.workplace_type,
         "max_jobs": str(args.max_jobs),
         "top_n": str(args.top_n),
+        "posted_days": posted_days,
         "resume_text": resume_text,
     }
 
@@ -94,7 +117,12 @@ def main():
             print(f"Error: Jobs file not found: {jobs_path}")
             sys.exit(1)
         data = json.loads(jobs_path.read_text(encoding="utf-8"))
-        jobs_from_file = data["raw_output"] if isinstance(data, dict) and "raw_output" in data else json.dumps(data)
+        if isinstance(data, dict) and "jobs" in data:
+            jobs_from_file = json.dumps(data["jobs"], indent=2)
+        elif isinstance(data, dict) and "raw_output" in data:
+            jobs_from_file = data["raw_output"]
+        else:
+            jobs_from_file = json.dumps(data)
         print(f"Loaded jobs from {jobs_path}")
 
     step = args.step
@@ -103,6 +131,8 @@ def main():
         _run_all(inputs, resume_text, jobs_from_file)
     elif step == "search":
         _run_search(inputs)
+    elif step == "search-jobspy":
+        _run_search_jobspy(inputs, args)
     elif step == "analyze":
         _run_analyze(inputs, resume_text, jobs_from_file)
     elif step == "tailor":
@@ -125,6 +155,62 @@ def _run_search(inputs: dict):
     crew = SearchCrew(inputs=inputs)
     crew.kickoff()
 
+    print("\n" + "=" * 60)
+    print("Search complete! Review output/jobs.json")
+    print("Edit it to keep only the jobs you want, then run:")
+    print("  python -m job_agents.main <resume> --step analyze")
+    print("=" * 60)
+
+
+def _run_search_jobspy(inputs: dict, args):
+    from job_agents.tools.jobspy_search import save_jobs_json, search_jobs_jobspy
+
+    search_terms = args.search_terms or ["Software Developer"]
+    location = inputs["location"]
+    max_jobs = int(inputs["max_jobs"])
+
+    # Map posted_days to hours_old
+    hours_old = None
+    if args.posted_days:
+        hours_old = args.posted_days * 24
+
+    is_remote = inputs.get("workplace_type", "Remote") == "Remote"
+
+    print(f"\n=== Step 1: Searching jobs via JobSpy (Indeed + Glassdoor) ===")
+    print(f"  Search terms: {search_terms}")
+    print(f"  Location: {location}")
+    print(f"  Max jobs per term: {max_jobs}")
+    if hours_old:
+        print(f"  Posted within: {args.posted_days} day(s)")
+    print()
+
+    all_jobs: list[dict] = []
+    for term in search_terms:
+        print(f"  Searching: '{term}' ...")
+        jobs = search_jobs_jobspy(
+            search_term=term,
+            location=location,
+            max_jobs=max_jobs,
+            hours_old=hours_old,
+            is_remote=is_remote,
+        )
+        print(f"    Found {len(jobs)} jobs")
+        all_jobs.extend(jobs)
+
+    # Deduplicate by URL
+    seen_urls: set[str] = set()
+    unique_jobs: list[dict] = []
+    for job in all_jobs:
+        url = job.get("url", "")
+        if url and url in seen_urls:
+            continue
+        if url:
+            seen_urls.add(url)
+        unique_jobs.append(job)
+
+    save_jobs_json(unique_jobs)
+
+    print(f"\n  Total unique jobs saved: {len(unique_jobs)}")
     print("\n" + "=" * 60)
     print("Search complete! Review output/jobs.json")
     print("Edit it to keep only the jobs you want, then run:")

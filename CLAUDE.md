@@ -1,7 +1,7 @@
 # Job Agents — Multi-Agent Job Hunting System
 
 ## Overview
-CrewAI-powered multi-agent pipeline that searches Dice.com for jobs, analyzes skill gaps, tailors resumes, writes cover letters, and prepares interview guides. Supports **step-by-step execution** so you can review and edit intermediate results between steps.
+CrewAI-powered multi-agent pipeline that searches for jobs, analyzes skill gaps, tailors resumes, writes cover letters, and prepares interview guides. Supports **two search sources** (Dice MCP and JobSpy for Indeed/Glassdoor) and **step-by-step execution** so you can review and edit intermediate results between steps.
 
 ## Architecture
 - **Framework:** CrewAI with per-step crew classes
@@ -11,6 +11,7 @@ CrewAI-powered multi-agent pipeline that searches Dice.com for jobs, analyzes sk
 
 ## Agents (Sequential)
 1. **Job Searcher** (`SearchCrew`) — queries Dice MCP `search_jobs` tool → saves `output/jobs.json`
+   - **Alt: JobSpy search** (`search-jobspy` step) — scrapes Indeed + Glassdoor via `python-jobspy`, returns **full job descriptions** → saves `output/jobs.json`
 2. **Skills Analyzer** (`AnalyzeCrew`) — compares resume skills to job requirements → saves `output/analysis.json`
 3. **Resume Tailor** (`TailorCrew`) — creates targeted resumes per job → saves `output/tailored_resumes/resumes.md`
 4. **Cover Letter Writer** (`CoverLetterCrew`) — writes personalized cover letters → saves `output/cover_letters/cover_letters.md`
@@ -22,6 +23,7 @@ CrewAI-powered multi-agent pipeline that searches Dice.com for jobs, analyzes sk
 - `src/job_agents/models.py` — Pydantic structured output models
 - `src/job_agents/resume_parser.py` — .docx text extraction
 - `src/job_agents/tools/resume_reader.py` — CrewAI `BaseTool`
+- `src/job_agents/tools/jobspy_search.py` — JobSpy wrapper (Indeed + Glassdoor scraper)
 - `src/job_agents/config/agents.yaml` — agent definitions
 - `src/job_agents/config/tasks.yaml` — task definitions
 
@@ -31,8 +33,14 @@ CrewAI-powered multi-agent pipeline that searches Dice.com for jobs, analyzes sk
 Run one step at a time, review/edit intermediate files between steps:
 
 ```bash
-# Step 1: Search for jobs → output/jobs.json
+# Step 1a: Search via Dice MCP (brief summaries)
 python -m job_agents.main input/resume.docx --step search --location "Remote"
+
+# Step 1b: OR search via JobSpy — Indeed + Glassdoor (full descriptions)
+python -m job_agents.main input/resume.docx --step search-jobspy --location "Washington DC" --search-terms ".NET Developer" "AI Engineer"
+
+# With posted-days filter (1, 3, or 7 days)
+python -m job_agents.main input/resume.docx --step search-jobspy --location "Washington DC" --posted-days 7
 
 # >>> Review output/jobs.json and remove unwanted jobs <<<
 
@@ -63,12 +71,14 @@ python -m job_agents.main input/resume.docx --step analyze --jobs-file my_jobs.j
 ### CLI Options
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--step` | `all` | `search`, `analyze`, `tailor`, `cover-letter`, `interview`, or `all` |
+| `--step` | `all` | `search`, `search-jobspy`, `analyze`, `tailor`, `cover-letter`, `interview`, or `all` |
 | `--jobs-file` | — | Path to custom jobs JSON (overrides `output/jobs.json`) |
 | `--location` | `Remote` | Target job location |
 | `--workplace-type` | `Remote` | `Remote`, `On-Site`, or `Hybrid` |
 | `--max-jobs` | `20` | Max job listings to fetch in search step |
 | `--top-n` | `3` | Number of top matches for steps 3-5 |
+| `--posted-days` | — | Only jobs posted within N days (any integer; Dice rounds to 1/3/7) |
+| `--search-terms` | `Software Developer` | Custom keywords for `search-jobspy` (space-separated) |
 | `--name` | `Candidate` | Candidate name |
 
 ## Intermediate Files (output/)

@@ -20,7 +20,7 @@ DICE_MCP = MCPServerHTTP(url=DICE_MCP_URL)
 # Using Haiku for lower cost and separate rate limit pool
 LLM_MCP = LLM(model="anthropic/claude-haiku-4-5-20251001", max_tokens=8192)
 # LLM for all other steps (analyze, tailor, cover-letter, interview)
-LLM_DEFAULT = LLM(model="deepseek/deepseek-chat", max_tokens=8192)
+LLM_DEFAULT = LLM(model="openai/gpt-4o-mini", max_tokens=8192)
 
 CONFIG_DIR = Path(__file__).parent / "config"
 OUTPUT_DIR = Path("output")

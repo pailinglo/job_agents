@@ -5,7 +5,8 @@ CrewAI-powered multi-agent pipeline that searches for jobs, analyzes skill gaps,
 
 ## Architecture
 - **Framework:** CrewAI with per-step crew classes
-- **LLM:** Anthropic Claude (`claude-sonnet-4-5`) via `ANTHROPIC_API_KEY`
+- **LLMs:** Anthropic Haiku (`claude-haiku-4-5`) for Dice search step, OpenAI (`gpt-4o-mini`) for all other steps
+- **API Keys:** `ANTHROPIC_API_KEY` (Dice search), `OPENAI_API_KEY` (analyze/tailor/cover-letter/interview)
 - **MCP:** Dice.com job search at `https://mcp.dice.com/mcp` (HTTP streamable transport)
 - **Pipeline:** 5 sequential agents, each runnable independently
 

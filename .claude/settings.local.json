@@ -2,7 +2,11 @@
   "permissions": {
     "allow": [
       "WebSearch",
-      "WebFetch(domain:docs.crewai.com)"
+      "WebFetch(domain:docs.crewai.com)",
+      "Bash(find:*)",
+      "Bash(python3:*)",
+      "Bash(pip show:*)",
+      "Bash(python -c:*)"
     ]
   }
 }

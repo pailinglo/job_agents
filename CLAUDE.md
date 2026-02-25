@@ -4,11 +4,14 @@
 CrewAI-powered multi-agent pipeline that searches for jobs, analyzes skill gaps, tailors resumes, writes cover letters, and prepares interview guides. Supports **two search sources** (Dice MCP and JobSpy for Indeed/Glassdoor) and **step-by-step execution** so you can review and edit intermediate results between steps.
 
 ## Architecture
-- **Framework:** CrewAI with per-step crew classes
+- **Framework:** CrewAI with per-step crew classes + CrewAI Flow for auto-chaining
+- **Web UI:** Streamlit app (`app.py`) with interactive job review and one-click pipeline execution
 - **LLMs:** Anthropic Haiku (`claude-haiku-4-5`) for Dice search step, OpenAI (`gpt-4o-mini`) for all other steps
 - **API Keys:** `ANTHROPIC_API_KEY` (Dice search), `OPENAI_API_KEY` (analyze/tailor/cover-letter/interview)
 - **MCP:** Dice.com job search at `https://mcp.dice.com/mcp` (HTTP streamable transport)
 - **Pipeline:** 5 sequential agents, each runnable independently
+- **Shared Functions:** `crews.py` provides standalone functions used by both CLI and Streamlit UI
+- **Flow:** `flow.py` uses CrewAI Flow to auto-chain steps 3-5 (tailor → cover letter → interview)
 
 ## Agents (Sequential)
 1. **Job Searcher** (`SearchCrew`) — queries Dice MCP `search_jobs` tool → saves `output/jobs.json`
@@ -19,14 +22,33 @@ CrewAI-powered multi-agent pipeline that searches for jobs, analyzes skill gaps,
 5. **Interview Coach** (`InterviewCrew`) — builds interview prep guides → saves `output/interview_prep/interview_guides.md`
 
 ## Key Files
-- `src/job_agents/crew.py` — 5 crew classes (SearchCrew, AnalyzeCrew, TailorCrew, CoverLetterCrew, InterviewCrew)
-- `src/job_agents/main.py` — CLI entry point (argparse) with `--step` flag
-- `src/job_agents/models.py` — Pydantic structured output models
+- `src/job_agents/crew.py` — 5 crew classes (SearchCrew, AnalyzeCrew, TailorCrew, CoverLetterCrew, InterviewCrew) — CLI backward compat
+- `src/job_agents/crews.py` — Standalone functions (run_search, run_analyze, run_tailor, etc.) used by both CLI and web UI
+- `src/job_agents/flow.py` — CrewAI Flow class that auto-chains steps 3-5
+- `src/job_agents/app.py` — Streamlit web UI
+- `src/job_agents/main.py` — CLI entry point (argparse) with `--step` and `--ui` flags
 - `src/job_agents/resume_parser.py` — .docx text extraction
 - `src/job_agents/tools/resume_reader.py` — CrewAI `BaseTool`
 - `src/job_agents/tools/jobspy_search.py` — JobSpy wrapper (Indeed + Glassdoor scraper)
 - `src/job_agents/config/agents.yaml` — agent definitions
 - `src/job_agents/config/tasks.yaml` — task definitions
+
+## Web UI (Streamlit)
+
+### Launch
+```bash
+streamlit run src/job_agents/app.py
+# OR via CLI:
+python -m job_agents.main --ui
+```
+
+### Web UI Workflow
+1. **Upload & Configure** — Upload resume (.docx/.txt), choose search source (JobSpy or Dice), set search terms, location, and filters in the sidebar
+2. **Search** — Click "Run Search" to find matching jobs
+3. **Review Jobs** — Interactive table with checkboxes; uncheck jobs you don't want, then click "Continue to Analysis"
+4. **Review Analysis** — Skills gap analysis displayed as formatted markdown; click "Run Remaining Steps" when ready
+5. **Auto-Run** — Steps 3-5 (tailor resumes, cover letters, interview prep) run automatically via CrewAI Flow
+6. **Results** — View output in tabs (Tailored Resumes / Cover Letters / Interview Prep) with download buttons
 
 ## CLI Usage
 
@@ -72,6 +94,7 @@ python -m job_agents.main input/resume.docx --step analyze --jobs-file my_jobs.j
 ### CLI Options
 | Flag | Default | Description |
 |------|---------|-------------|
+| `--ui` | — | Launch Streamlit web UI instead of CLI pipeline |
 | `--step` | `all` | `search`, `search-jobspy`, `analyze`, `tailor`, `cover-letter`, `interview`, or `all` |
 | `--jobs-file` | — | Path to custom jobs JSON (overrides `output/jobs.json`) |
 | `--location` | `Remote` | Target job location |
@@ -92,5 +115,8 @@ python -m job_agents.main input/resume.docx --step analyze --jobs-file my_jobs.j
 ## Dev Commands
 ```bash
 pip install -e .                    # Install in dev mode
+pip install streamlit               # Required for web UI
 python -m job_agents.main --help    # Show CLI options
+streamlit run src/job_agents/app.py # Launch web UI directly
+python -m job_agents.main --ui      # Launch web UI via CLI
 ```

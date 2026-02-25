@@ -16,7 +16,14 @@ def main():
     )
     parser.add_argument(
         "resume",
+        nargs="?",
+        default=None,
         help="Path to resume file (.docx or .txt)",
+    )
+    parser.add_argument(
+        "--ui",
+        action="store_true",
+        help="Launch the Streamlit web UI instead of running CLI pipeline",
     )
     parser.add_argument(
         "--step",
@@ -72,7 +79,16 @@ def main():
 
     args = parser.parse_args()
 
+    # Launch Streamlit web UI if --ui flag is set
+    if args.ui:
+        import subprocess
+        app_path = Path(__file__).parent / "app.py"
+        sys.exit(subprocess.call([sys.executable, "-m", "streamlit", "run", str(app_path)]))
+
     # Validate resume path
+    if args.resume is None:
+        parser.error("the following arguments are required: resume (or use --ui for web interface)")
+
     resume_path = Path(args.resume)
     if not resume_path.exists():
         print(f"Error: Resume file not found: {resume_path}")
